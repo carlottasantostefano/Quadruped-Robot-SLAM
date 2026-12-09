@@ -2,6 +2,8 @@
 
 **Simultaneous Localization and Mapping using a servo-scanned Time-of-Flight sensor, MATLAB, Simulink and Arduino.**
 
+`MATLAB` · `Simulink` · `Arduino Mega 2560` · `TCP/IP` · `Educational robotics`
+
 Developed by **Carlotta Santostefano** and **Valeria Negru** at Sapienza University of Rome, BSc in Computer and Automation Engineering, academic year 2025/2026. Supervisor: Alessandro Giuseppi.
 
 <p align="center">
@@ -15,6 +17,33 @@ Developed by **Carlotta Santostefano** and **Valeria Negru** at Sapienza Univers
 This project investigates how a low-cost quadruped can estimate its planar pose and incrementally reconstruct an unknown indoor environment without reliable continuous odometry or a commercial 2D LiDAR. A calibrated discrete motion model is combined with local scan-to-map matching and probabilistic occupancy grid mapping. The same overall approach is implemented in simulation and on a physical robot. Computation is performed on an external PC, while the robot handles sensing and locomotion.
 
 A central design goal is accessibility: rather than purchasing a commercial 2D LiDAR, the project uses a low-cost scanning assembly built from a single-point distance sensor and a servo motor. This makes the platform particularly relevant for teaching, student projects and budget-constrained robotics experiments.
+
+## At a glance
+
+| Perception | Localization | Mapping |
+| :---: | :---: | :---: |
+| 21 range measurements | Calibrated discrete motion model | 200 × 200 occupancy grid |
+| 180° field of view | Local scan-to-map matching | 2.5 cm cell size |
+| 9° angular spacing | No continuous encoder odometry | 5 × 5 m mapping area |
+
+## Prototype in action
+
+| Physical prototype — calibration | Physical robot — map construction | Simulation — map construction |
+| :---: | :---: | :---: |
+| ![Robot during calibration](videos/motion_calibration.gif) | ![Physical robot mapping in MATLAB](videos/real_robot_mapping.gif) | ![Simulated mapping in MATLAB](videos/simulation_mapping.gif) |
+| [Full calibration video](videos/motion_calibration.mp4) | [Full physical mapping video](videos/real_robot_mapping.mp4) | [Full simulation video](videos/simulation_mapping.mp4) |
+
+These short looping excerpts are taken from the authors’ original recordings. The map animations show the MATLAB output, not a simultaneous camera view of the robot. They are illustrative excerpts of the documented experiments, not additional validation trials.
+
+## Engineering contributions
+
+- **Affordable environmental perception:** integration of a servo-scanned single-point ToF sensor as an alternative to a commercial 2D LiDAR.
+- **Distributed robot–PC architecture:** sensor acquisition and locomotion on the embedded platform, with SLAM and reactive decisions off-board.
+- **Wireless integration:** TCP/IP communication and a custom scan-request protocol integrated with the Freenove motion interface.
+- **Experimental motion identification:** estimation of command-dependent planar displacements without relying on continuous encoder odometry.
+- **Local pose correction:** scan-to-map scoring, conservative acceptance criteria and geometry-aware fusion.
+- **Probabilistic mapping:** incremental log-odds occupancy updates using discrete ray tracing.
+- **Simulation and physical experiments:** a Simulink test environment and a MATLAB implementation for the real robot, with documented results and limitations.
 
 ## Hardware and system architecture
 
@@ -51,6 +80,16 @@ A key contribution of the project is the integration of a simple, affordable pse
 | Invalid measurement marker | `9999` |
 
 At each angular position, the servo is allowed to settle before the sensor readings are collected. The Arduino aggregates the filtered distance measurements into a scan packet and sends it to the external MATLAB application. The range-angle pairs can then be projected into planar Cartesian coordinates and used for localization and occupancy grid updates.
+
+#### Building the scanning assembly
+
+1. Mount the VL53L0X sensor on the moving support of the scanning servo, so that its measurement direction changes with the servo angle.
+2. Connect the ToF module through the Arduino I²C interface and the scanning servo control signal to digital pin 28, as defined in the supplied firmware. Verify the module voltage requirements, power supply and common ground before connecting hardware.
+3. Set the physical servo positions from 0° to 180°, corresponding to logical angles from −90° to +90° relative to the robot's forward direction.
+4. Allow the servo to settle, acquire three distance readings at each position and retain the median. Aggregate the 21 measurements and return the servo to its central position.
+5. Send the scan packet to MATLAB over the local TCP/IP connection for processing.
+
+This describes the implemented sensing principle and firmware interface; detailed mechanical drawings and a complete wiring diagram are not included. No unsupported bill of materials prices are stated.
 
 **Why this matters:** the sensing assembly uses inexpensive, readily available components and avoids the purchase of a dedicated 2D LiDAR. It demonstrates how meaningful environmental perception and SLAM experiments can be achieved on a modest hardware budget, making the approach accessible to students and educational laboratories. No specific cost saving is claimed because a complete price comparison was not documented.
 
@@ -89,11 +128,38 @@ flowchart TD
 
 The planar pose is represented by `(x, y, theta)`. Discrete commands (forward, left, right and stop) are associated with body-frame motion increments. The physical motion model is calibrated by aligning scans taken before and after each elementary movement, rejecting unreliable trials and aggregating accepted estimates robustly.
 
+#### Discrete motion model
+
+For a command $u_k \in \{F,L,R,S\}$, let $(\Delta x_b,\Delta y_b,\Delta\theta)$ denote the calibrated body-frame motion increments. The predicted pose is obtained by transforming the translation into the map frame:
+
+$$
+\begin{aligned}
+x_{k+1} &= x_k + \cos\theta_k\,\Delta x_b - \sin\theta_k\,\Delta y_b,\\
+y_{k+1} &= y_k + \sin\theta_k\,\Delta x_b + \cos\theta_k\,\Delta y_b,\\
+\theta_{k+1} &= \theta_k + \Delta\theta.
+\end{aligned}
+$$
+
+The implementation wraps the heading to its principal angular interval. Calibration estimates the increments by comparing scans before and after each elementary movement; this is a command-based prediction, not a direct encoder measurement.
+
+#### Local scan-to-map correction
+
 During SLAM, the current scan is compared against a local region of the existing map. Candidate poses are scored using occupied and free-space distance maps, feature-dependent beam weights and regularization. Corrections are gated using match quality and displacement limits. In corridor-like environments, longitudinal corrections are downweighted because the geometry can be ambiguous. Orientation-only corrections are also supported.
 
 ### Mapping
 
 The environment is represented by a 2D occupancy grid, initialized with unknown occupancy. Bresenham ray tracing identifies cells crossed by each measurement. Free and occupied evidence is accumulated in log-odds form with saturation limits. Map updates use the predicted or corrected pose according to match reliability and corridor conditions.
+
+#### Probabilistic occupancy update
+
+For cell $i$, the occupancy probability $p_i$ is represented by its log-odds:
+
+$$
+\ell_i = \log\left(\frac{p_i}{1-p_i}\right),\qquad
+p_i = \frac{1}{1+e^{-\ell_i}}.
+$$
+
+Starting from $\ell_i=0$ (unknown occupancy), the implementation adds free-space or occupied evidence and clips the accumulated log-odds to the interval $[-8,8]$. Cells with probability at most 0.45 are displayed as free, and those with probability at least 0.55 as occupied. Intermediate values are displayed as uncertain. The physical and simulated implementations use different evidence increments, as specified in their original scripts.
 
 | Parameter | Value |
 | --- | --- |
@@ -161,7 +227,7 @@ real_robot/
     arduino_tesi.ino           Embedded firmware
 images/                       Platform illustrations, prototype photograph and model images
 results/                      Documented experimental outputs
-videos/                       Demonstration clips
+videos/                       Demonstration clips and animated excerpts
 ```
 
 ## Getting started
