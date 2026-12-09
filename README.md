@@ -4,11 +4,17 @@
 
 Developed by **Carlotta Santostefano** and **Valeria Negru** at Sapienza University of Rome, BSc in Computer and Automation Engineering, academic year 2025/2026. Supervisor: Alessandro Giuseppi.
 
-![Experimental quadruped platform](images/robot.jpg)
+<p align="center">
+  <img src="images/robot.jpg" alt="Quadruped platform illustration" width="650">
+</p>
+
+*Quadruped platform illustration from the project presentation.*
 
 ## Project overview
 
 This project investigates how a low-cost quadruped can estimate its planar pose and incrementally reconstruct an unknown indoor environment without reliable continuous odometry or a commercial 2D LiDAR. A calibrated discrete motion model is combined with local scan-to-map matching and probabilistic occupancy grid mapping. The same overall approach is implemented in simulation and on a physical robot. Computation is performed on an external PC, while the robot handles sensing and locomotion.
+
+A central design goal is accessibility: rather than purchasing a commercial 2D LiDAR, the project uses a low-cost scanning assembly built from a single-point distance sensor and a servo motor. This makes the platform particularly relevant for teaching, student projects and budget-constrained robotics experiments.
 
 ## Hardware and system architecture
 
@@ -22,6 +28,34 @@ This project investigates how a low-cost quadruped can estimate its planar pose 
 | External PC | MATLAB localization, mapping and reactive navigation |
 
 The pseudo-LiDAR acquires 21 distance measurements across −90° to +90° in 9° increments. Three readings are median-filtered at each angle. Measurements outside the firmware's usable range are marked with the sentinel `9999`. The physical scanning process is sequential rather than simultaneous.
+
+### Low-cost pseudo-LiDAR design
+
+A key contribution of the project is the integration of a simple, affordable pseudo-LiDAR. A VL53L0X Time-of-Flight (ToF) sensor is mounted on a rotating SG90 servo using a mobile support. Since the sensor measures distance along only one direction, the servo sweeps it through a predefined angular sector to obtain a sparse planar scan without requiring a dedicated commercial 2D LiDAR.
+
+<p align="center">
+  <img src="images/pseudo_lidar.png" alt="Pseudo-LiDAR illustration showing the rotating ToF sensor and 180-degree scan sector" width="650">
+</p>
+
+*Illustration from the original project presentation (Italian annotations). The rays represent sequential measurements, not simultaneous beams.*
+
+| Design characteristic | Implementation |
+| --- | --- |
+| Distance sensor | VL53L0X Time-of-Flight |
+| Scanning actuator | SG90 servo motor |
+| Angular coverage | 180° (−90° to +90°) |
+| Angular step | 9° |
+| Samples per scan | 21 |
+| Measurement filtering | Median of three readings per angular position |
+| Firmware maximum valid distance | 2,000 mm |
+| Invalid measurement marker | `9999` |
+
+At each angular position, the servo is allowed to settle before the sensor readings are collected. The Arduino aggregates the filtered distance measurements into a scan packet and sends it to the external MATLAB application. The range-angle pairs can then be projected into planar Cartesian coordinates and used for localization and occupancy grid updates.
+
+**Why this matters:** the sensing assembly uses inexpensive, readily available components and avoids the purchase of a dedicated 2D LiDAR. It demonstrates how meaningful environmental perception and SLAM experiments can be achieved on a modest hardware budget, making the approach accessible to students and educational laboratories. No specific cost saving is claimed because a complete price comparison was not documented.
+
+The trade-off is lower angular density, limited range and sequential acquisition, which can introduce distortions if the robot moves or vibrates during a scan. The calibrated motion model and conservative local map matching help address localization uncertainty, but do not eliminate these sensing limitations.
+
 
 ```mermaid
 flowchart LR
@@ -84,6 +118,12 @@ The Simulink model implements the virtual robot, environment, range sensor and d
 
 ## Experimental results
 
+<p align="center">
+  <img src="images/robot_experimental.jpg" alt="Actual quadruped prototype used in experiments" width="460">
+</p>
+
+*Photograph of the physical prototype used for experimental testing.*
+
 The following figures are original outputs included in the thesis documentation, rather than illustrative maps.
 
 | Simulation | Physical robot |
@@ -119,7 +159,7 @@ real_robot/
   slamwifi.m                  Physical robot SLAM implementation
   firmware/arduino_tesi/
     arduino_tesi.ino           Embedded firmware
-images/                       Platform and model images
+images/                       Platform illustrations, prototype photograph and model images
 results/                      Documented experimental outputs
 videos/                       Demonstration clips
 ```
