@@ -270,6 +270,6 @@ This shared system was documented in two complementary undergraduate theses:
 
 Supervisor: Alessandro Giuseppi, Sapienza University of Rome. The full theses are not included.
 
-## Credits and licensing
+## Acknowledgements
 
-The project builds on the Freenove quadruped platform and associated libraries. Third-party components retain their respective licenses. No project-wide reuse license has been selected yet; publication and reuse permissions must be confirmed by the authors before public release.
+The project is based on the Freenove Quadruped Robot platform and its associated libraries.
